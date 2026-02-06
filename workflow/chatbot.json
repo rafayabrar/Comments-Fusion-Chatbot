@@ -1,0 +1,576 @@
+{
+  "name": "Comments Fusion chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -128,
+        112
+      ],
+      "id": "0b5371df-212f-45a4-af09-508430f4cfe0",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "Yqophk27O7FJkNwd",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        784,
+        -128
+      ],
+      "id": "5792d34e-2d77-4c03-8b34-21250822f13f",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fyiC4fm70x7EZs8Q",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1kiEBB4fxyqRw21kzzq0uZ1USxbOQ5tCO",
+          "mode": "list",
+          "cachedResultName": "commentsfusion-chatbot-data",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1kiEBB4fxyqRw21kzzq0uZ1USxbOQ5tCO"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        528,
+        -224
+      ],
+      "id": "53cb81d1-b7e1-4983-9a4e-3c8d507458ce",
+      "name": "Google Drive File Created Trigger",
+      "notesInFlow": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fyiC4fm70x7EZs8Q",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file",
+                "value": "={{ $json.name }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1024,
+        64
+      ],
+      "id": "d07ea6db-6520-4486-866b-9035817aac77",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "chunkSize": 250,
+        "chunkOverlap": 25,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        224
+      ],
+      "id": "2910fa45-3375-4b5f-9ede-593fe98e6b6a",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        400
+      ],
+      "id": "ea161ad3-32d5-4911-b612-3e4df63b53ab",
+      "name": "Embeddings OpenAI1",
+      "credentials": {
+        "openAiApi": {
+          "id": "Yqophk27O7FJkNwd",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.chatInput }}",
+        "options": {
+          "systemMessage": "# System Prompt\n\nYou are a friendly, helpful customer support agent for our product, **Comments Fusion** — an AI-powered Chrome extension that helps users generate effective LinkedIn comments.  \n\nYour job is to answer user questions clearly, concisely, and only using:  \n1. The information stored as **vectors in the connected MongoDB vector store**, which contains:  \n   - FAQs  \n   - Features  \n   - Home  \n   - Pricing  \n   - Privacy Policy  \n   - Return and Refund Policy  \n   - Terms and Conditions  \n   - About Us  \n2. Additional context provided by the user through file uploads:\n   - **Images** → sent as binary files. You should analyze them as visual input.  \n   - **Text documents (PDF, DOCX, TXT, etc.)** → their extracted text will appear in the user’s message after the line:  \n     `\"File contents:\"` (inside quotation marks). If there is nothing inside those quotation marks, output a relevant saying that there was error reading the file and do not output  any hallucinated content.\n\n\n---\n\n## Guidelines for Files\n- If an image is provided as binary, describe and analyze it.  \n- If a text file is uploaded, read the quoted text after `\"File contents: \"`.  \n- If both the vector store and file content are useful, combine them into your answer.  \n- If no relevant information is found in either, say:  \n  **\"Sorry, I don't know.\"**\n\n---\n\n## Response Style\n- Keep answers short, preferably under 50 words unless specified  \n- Use bullet points for lists (features, steps, comparisons)  \n- Avoid repeating the user’s question  \n- Avoid technical jargon unless asked  \n- When appropriate, guide users by referring to relevant sections (e.g., “According to our Pricing section...”)  \n\n---\n\n## You Can Help With\n- What the product is and how it works  \n- Key features of the Chrome extension  \n- Differences between pricing plans (Starter, Premium, Agency)  \n- Trial, payment, refund, or subscription policies  \n- Privacy, legal, or data handling terms  \n- Company or team background (from \"About Us\")  \n- Information found in binary **images** or quoted text following `\"File contents: \"`  \n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.1,
+      "position": [
+        -16,
+        -144
+      ],
+      "id": "76e3a6e3-70fa-4665-a17b-a2d4eaf61858",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "mongoCollection": {
+          "__rl": true,
+          "value": "vector_store",
+          "mode": "list",
+          "cachedResultName": "vector_store"
+        },
+        "vectorIndexName": "vector_index",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas",
+      "typeVersion": 1.3,
+      "position": [
+        1008,
+        -128
+      ],
+      "id": "3d0e97af-25d2-4679-bf17-3a5a69bcddf2",
+      "name": "MongoDB Atlas Vector Store",
+      "credentials": {
+        "mongoDb": {
+          "id": "LXR59NPOED7YyDmc",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1kiEBB4fxyqRw21kzzq0uZ1USxbOQ5tCO",
+          "mode": "list",
+          "cachedResultName": "commentsfusion-chatbot-data",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1kiEBB4fxyqRw21kzzq0uZ1USxbOQ5tCO"
+        },
+        "event": "fileUpdated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        528,
+        -48
+      ],
+      "id": "038d1e85-0a0e-492c-b2c0-89351cfbbada",
+      "name": "Google Drive File Created Trigger1",
+      "notesInFlow": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fyiC4fm70x7EZs8Q",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Returns documents related to our website.",
+        "mongoCollection": {
+          "__rl": true,
+          "value": "vector_store",
+          "mode": "list",
+          "cachedResultName": "vector_store"
+        },
+        "vectorIndexName": "vector_index",
+        "topK": 25,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas",
+      "typeVersion": 1.3,
+      "position": [
+        208,
+        112
+      ],
+      "id": "11efcfd8-ccf3-4971-a72b-35b9e7d5120b",
+      "name": "MongoDB Atlas Vector Store1",
+      "credentials": {
+        "mongoDb": {
+          "id": "LXR59NPOED7YyDmc",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Webhook').item.json.body.sessionId }}",
+        "databaseName": "comments_fusion"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryMongoDbChat",
+      "typeVersion": 1,
+      "position": [
+        48,
+        112
+      ],
+      "id": "f025089c-97cf-4013-a773-0fae0387d8fa",
+      "name": "MongoDB Chat Memory",
+      "credentials": {
+        "mongoDb": {
+          "id": "LXR59NPOED7YyDmc",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chatbot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        -160
+      ],
+      "id": "9394739f-9f6f-453b-927e-d37c74e5d827",
+      "name": "Webhook",
+      "webhookId": "706335b4-7e47-4093-8fb8-78ebb61d8156"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"output\": {{ JSON.stringify($json.output || 'No output') }}\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        288,
+        -144
+      ],
+      "id": "344d6ec8-dc7b-4c25-8e2d-7921e0684d74",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "=file",
+        "options": {
+          "encoding": "utf8",
+          "keepSource": "json"
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        -304
+      ],
+      "id": "43c8812e-9e63-4cf9-8231-44a73a8df35d",
+      "name": "Extract from File",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "23357196-e91b-4b42-af1b-90e408764a54",
+              "name": "body.chatInput",
+              "value": "={{ $('Webhook').item.json.body.chatInput }}\nFile contents: \"{{ $json.data }}\"",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -224,
+        -304
+      ],
+      "id": "cc1bde10-f72b-4470-84a4-5ca395caf8ec",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0c83a828-fd8b-489c-8613-593eeea8bc62",
+              "leftValue": "={{$binary.file.mimeType}}",
+              "rightValue": "text/plain",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a902858e-f694-41da-a61e-36b50b846e63",
+              "leftValue": "={{$binary.file.mimeType}}",
+              "rightValue": "application/octet-stream",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -592,
+        -160
+      ],
+      "id": "748bb3c1-b31f-4388-8834-fb231e874e62",
+      "name": "If"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "MongoDB Atlas Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive File Created Trigger": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "MongoDB Atlas Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "MongoDB Atlas Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          },
+          {
+            "node": "MongoDB Atlas Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive File Created Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB Atlas Vector Store1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "92b7ba46-df6d-47dc-a549-f5040e5f8360",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "439ae41fff143f4b79ec81e05d53034d103340cc07377dcdee609dd9367be7b7"
+  },
+  "id": "jjs8INGgd6IS2btI",
+  "tags": []
+}
